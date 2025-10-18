@@ -1,91 +1,73 @@
+// src/std.c
+#include <stdint.h>
 #include "define.h"
+#include "std.h"
 
-/*
- * Scrolls the screen up by one line.
- */
-void scroll()
+/* Định nghĩa biến con trỏ màn hình chung (khai báo extern trong define.h) */
+int CURSOR_X = 0;
+int CURSOR_Y = 0;
+
+static inline uint16_t vga_entry(char c, uint8_t attr) {
+    return (uint16_t)(uint8_t)c | ((uint16_t)attr << 8);
+}
+
+void scroll(void)
 {
-    unsigned short *vga_buffer = (unsigned short *)VGA_ADDRESS;
-    // Move every line up by one.
-    for (int y = 0; y < VGA_HEIGHT - 1; y++)
-    {
-        for (int x = 0; x < VGA_WIDTH; x++)
-        {
-            const int current_index = y * VGA_WIDTH + x;
-            const int next_index = (y + 1) * VGA_WIDTH + x;
-            vga_buffer[current_index] = vga_buffer[next_index];
+    volatile uint16_t *vga = (volatile uint16_t *)VGA_ADDRESS;
+
+    // Đẩy mọi dòng lên 1
+    for (int y = 0; y < VGA_HEIGHT - 1; y++) {
+        for (int x = 0; x < VGA_WIDTH; x++) {
+            vga[y * VGA_WIDTH + x] = vga[(y + 1) * VGA_WIDTH + x];
         }
     }
-    // Clear the last line.
-    for (int x = 0; x < VGA_WIDTH; x++)
-    {
-        const int index = (VGA_HEIGHT - 1) * VGA_WIDTH + x;
-        vga_buffer[index] = ' ' | (0x07 << 8);
+    // Xoá dòng cuối
+    for (int x = 0; x < VGA_WIDTH; x++) {
+        vga[(VGA_HEIGHT - 1) * VGA_WIDTH + x] = vga_entry(' ', 0x07);
     }
     CURSOR_Y = VGA_HEIGHT - 1;
 }
 
-/*
- * Puts a single character on the screen at the current cursor position.
- * Handles newlines and scrolling.
- * @param c The character to print.
- */
 void putchar(char c)
 {
-    unsigned short *vga_buffer = (unsigned short *)VGA_ADDRESS;
+    volatile uint16_t *vga = (volatile uint16_t *)VGA_ADDRESS;
 
-    if (c == '\n')
-    {
+    if (c == '\r') {                 // xử lý CR nếu có
+        CURSOR_X = 0;
+        return;
+    }
+    if (c == '\n') {                 // xuống dòng
         CURSOR_X = 0;
         CURSOR_Y++;
-    }
-    else
-    {
-        const int index = CURSOR_Y * VGA_WIDTH + CURSOR_X;
-        // The attribute byte is 0x07 for light grey on black.
-        vga_buffer[index] = c | (0x07 << 8);
+    } else {
+        vga[CURSOR_Y * VGA_WIDTH + CURSOR_X] = vga_entry(c, 0x07);
         CURSOR_X++;
     }
 
-    if (CURSOR_X >= VGA_WIDTH)
-    {
+    if (CURSOR_X >= VGA_WIDTH) {
         CURSOR_X = 0;
         CURSOR_Y++;
     }
-
-    if (CURSOR_Y >= VGA_HEIGHT)
-    {
+    if (CURSOR_Y >= VGA_HEIGHT) {
         scroll();
     }
 }
 
-/*
- * Clears the screen by filling it with spaces.
- */
-void std_clear_screen()
+void std_clear_screen(void)
 {
-    unsigned short *vga_buffer = (unsigned short *)VGA_ADDRESS;
-    for (int y = 0; y < VGA_HEIGHT; y++)
-    {
-        for (int x = 0; x < VGA_WIDTH; x++)
-        {
-            const int index = y * VGA_WIDTH + x;
-            // Set character to space with a light grey on black color attribute.
-            vga_buffer[index] = ' ' | (0x07 << 8);
+    volatile uint16_t *vga = (volatile uint16_t *)VGA_ADDRESS;
+    for (int y = 0; y < VGA_HEIGHT; y++) {
+        for (int x = 0; x < VGA_WIDTH; x++) {
+            vga[y * VGA_WIDTH + x] = vga_entry(' ', 0x07);
         }
     }
     CURSOR_X = 0;
     CURSOR_Y = 0;
 }
 
-/*
- * Prints a null-terminated string to the screen.
- * @param str The string to print.
- */
 void std_print(const char *str)
 {
-    for (int i = 0; str[i] != '\0'; i++)
-    {
+    for (int i = 0; str[i] != '\0'; i++) {
         putchar(str[i]);
     }
 }

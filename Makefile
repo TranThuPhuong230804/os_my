@@ -1,62 +1,76 @@
-# Compiler and Linker
-AS = nasm
-CC = gcc
-LD = ld
+# ===== Toolchains =====
+AS_NASM := nasm          # cho .asm (NASM)
+AS_GAS  := gcc           # cho .s (GAS, AT&T) — giữ nếu sau này có file .s
+CC      := gcc
+LD      := ld
 
-# Directories
-SRCDIR := src
-INCDIR := include
+# ===== Dirs =====
+SRCDIR   := src
+INCDIR   := include
 BUILDDIR := build
 
-# Find all source files
-C_SOURCES := $(wildcard $(SRCDIR)/*.c) kernel.c
-ASM_SOURCES := boot.s
+# ===== Sources =====
+C_SOURCES          := $(wildcard $(SRCDIR)/*.c) kernel.c
+ASM_GAS_SOURCES    := $(wildcard *.s)                 # (nếu có .s ở root)
+ASM_NASM_SRC_ROOT  := $(wildcard *.asm)               # ví dụ: boot.asm ở root
+ASM_NASM_SRC_SRC   := $(wildcard $(SRCDIR)/*.asm)     # ví dụ: idt.asm, isr.asm
 
-# Create object file names by replacing .c/.s with .o and putting them in BUILDDIR
-C_OBJS := $(patsubst %.c, $(BUILDDIR)/%.o, $(notdir $(C_SOURCES)))
-ASM_OBJS := $(patsubst %.s, $(BUILDDIR)/%.o, $(notdir $(ASM_SOURCES)))
-OBJS := $(ASM_OBJS) $(C_OBJS)
+# ===== Objects =====
+C_OBJS             := $(patsubst %.c,             $(BUILDDIR)/%.o, $(notdir $(C_SOURCES)))
+ASM_GAS_OBJS       := $(patsubst %.s,             $(BUILDDIR)/%.o, $(notdir $(ASM_GAS_SOURCES)))
+ASM_NASM_OBJS_ROOT := $(patsubst %.asm,           $(BUILDDIR)/%.o, $(notdir $(ASM_NASM_SRC_ROOT)))
+ASM_NASM_OBJS_SRC  := $(patsubst $(SRCDIR)/%.asm, $(BUILDDIR)/%.o, $(ASM_NASM_SRC_SRC))
+OBJS               := $(ASM_GAS_OBJS) $(ASM_NASM_OBJS_ROOT) $(ASM_NASM_OBJS_SRC) $(C_OBJS)
 
-# Target binary, now located in the build directory
+# ===== Target =====
 TARGET := $(BUILDDIR)/myos.bin
 
-# Compiler and Linker Flags
-ASFLAGS := -f elf32
-# Add -I$(INCDIR) to tell GCC where to find header files
-CFLAGS := -m32 -I$(INCDIR) -ffreestanding -O2 -Wall -Wextra -c
-LDFLAGS := -m elf_i386 -T linker.ld
+# ===== Flags =====
+ASFLAGS_NASM := -f elf32
+ASFLAGS_GAS  := -m32 -c
+CFLAGS  := -m32 -I$(INCDIR) -ffreestanding -fno-pic -fno-builtin -fno-stack-protector \
+           -O2 -Wall -Wextra -c
+LDFLAGS := -m elf_i386 -T linker.ld -nostdlib
 
-# Default rule
+# ===== Phony =====
+.PHONY: all run clean
+
+# ===== Default =====
 all: $(BUILDDIR) $(TARGET)
 
-# Rule to build the final OS image
+# ===== Link =====
+$(TARGET): | $(BUILDDIR)
 $(TARGET): $(OBJS)
 	$(LD) $(LDFLAGS) -o $(TARGET) $(OBJS)
 
-# Rule to create the build directory
+# ===== Build dir =====
 $(BUILDDIR):
 	mkdir -p $(BUILDDIR)
 
-# Rule to compile C files from the root directory (kernel.c)
-$(BUILDDIR)/kernel.o: kernel.c
+# ===== Compile C (kernel.c ở root) =====
+$(BUILDDIR)/kernel.o: kernel.c | $(BUILDDIR)
 	$(CC) $(CFLAGS) $< -o $@
 
-# Rule to compile C files from the src/ directory
-$(BUILDDIR)/%.o: $(SRCDIR)/%.c
+# ===== Compile C (src/*.c) =====
+$(BUILDDIR)/%.o: $(SRCDIR)/%.c | $(BUILDDIR)
 	$(CC) $(CFLAGS) $< -o $@
 
-# Rule to compile assembly files
-$(BUILDDIR)/%.o: %.s
-	$(AS) $(ASFLAGS) $< -o $@
+# ===== Assemble GAS .s (root) =====
+$(BUILDDIR)/%.o: %.s | $(BUILDDIR)
+	$(AS_GAS) $(ASFLAGS_GAS) $< -o $@
 
-# Rule to run the OS in QEMU
-# Tag *-smp 4* emulate 4 CPU core
-# Tag *-m 512M* emulate 512MB of RAM
+# ===== Assemble NASM .asm (root) =====
+$(BUILDDIR)/%.o: %.asm | $(BUILDDIR)
+	$(AS_NASM) $(ASFLAGS_NASM) $< -o $@
+
+# ===== Assemble NASM .asm (src/*.asm) =====
+$(BUILDDIR)/%.o: $(SRCDIR)/%.asm | $(BUILDDIR)
+	$(AS_NASM) $(ASFLAGS_NASM) $< -o $@
+
+# ===== Run in QEMU =====
 run: $(TARGET)
-	qemu-system-i386 -curses -kernel $(TARGET) -smp 4 -m 512M
+	qemu-system-i386 -kernel $(TARGET) -smp 4 -m 512M
 
-# Rule to clean up build files
-# Now we only need to remove the build directory.
+# ===== Clean =====
 clean:
 	rm -rf $(BUILDDIR)
-

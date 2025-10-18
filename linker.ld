@@ -1,19 +1,27 @@
 ENTRY(_start)
+OUTPUT_FORMAT("elf32-i386")
+OUTPUT_ARCH(i386)
 
 SECTIONS {
-    /* The kernel will be loaded at 1MB. */
-    . = 1M;
+  . = 1M;
 
-    .text : {
-        *(.multiboot)
-        *(.text)
-    }
+  .text ALIGN(16) : {
+    KEEP(*(.multiboot))
+    *(.text .text.*)
+    *(.rodata .rodata.*)
+  }
 
-    .data : {
-        *(.data)
-    }
+  .data ALIGN(16) : {
+    *(.data .data.*)
+  }
 
-    .bss : {
-        *(.bss)
-    }
+  .bss ALIGN(16) : {
+    __bss_start = .;
+    *(.bss .bss.*)
+    *(COMMON)
+    . = ALIGN(16);
+    __bss_end = .;
+  }
+
+  /DISCARD/ : { *(.eh_frame*) *(.comment) *(.note*) }
 }
