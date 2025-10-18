@@ -1,15 +1,15 @@
 #ifndef DEFINE_H_
 #define DEFINE_H_
 
-// Define the address of the VGA video memory.
+/* VGA text mode */
 #define VGA_ADDRESS 0xB8000
+#define VGA_WIDTH   80
+#define VGA_HEIGHT  25
+extern int CURSOR_X;   // chuyển biến ra .c nếu cần chia sẻ
+extern int CURSOR_Y;
 
-// Define VGA text mode dimensions.
-#define VGA_WIDTH 80
-#define VGA_HEIGHT 25
+/* IDT/GDT */
+#define IDT_SIZE   256
+#define KERNEL_CS  0x08   /* selector code segment trong GDT */
 
-// Keep track of the current cursor position.
-static int CURSOR_X = 0;
-static int CURSOR_Y = 0;
-
-#endif // DEFINE_H_
+#endif /* DEFINE_H_ */
